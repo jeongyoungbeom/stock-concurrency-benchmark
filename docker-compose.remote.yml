@@ -1,0 +1,47 @@
+# ─── 리눅스(실행 서버)용: 도커 허브에서 pull 받은 이미지로 실행 ───
+# 사용법:
+#   1. <계정명>을 본인 도커 허브 아이디로 수정
+#   2. docker compose -f docker-compose.remote.yml pull
+#   3. docker compose -f docker-compose.remote.yml up --abort-on-container-exit --exit-code-from benchmark
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lock-postgres
+    environment:
+      POSTGRES_DB: stockdb
+      POSTGRES_USER: stock
+      POSTGRES_PASSWORD: stock
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U stock -d stockdb" ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    container_name: lock-redis
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  benchmark:
+    image: <계정명>/lock-benchmark:latest    # ← 본인 도커 허브 아이디로 수정
+    container_name: lock-benchmark
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/stockdb
+      SPRING_DATASOURCE_USERNAME: stock
+      SPRING_DATASOURCE_PASSWORD: stock
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      # ─ 부하 파라미터 ─
+      BENCHMARK_INITIAL_STOCK: "100"
+      BENCHMARK_REQUESTS: "2000"
+      BENCHMARK_THREADS: "100"
+      BENCHMARK_SHARDS: "10"
